@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Robot Punk — Avisos</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <nav id="mainNav"></nav>
+  <header class="masthead">
+    <div class="container"><div class="site-heading">
+      <h1>Avisos</h1><span class="subheading">Noticias y eventos de la academia</span>
+    </div></div>
+  </header>
+
+  <main class="container pb-5">
+    <div id="errorBox" class="alert alert-danger d-none" role="alert"></div>
+
+    <!-- NOTICIAS: GET /api/noticias es público en el backend, pero se usa apiFetch igualmente. -->
+    <section class="mb-5">
+      <h2>Noticias</h2>
+      <div id="formNoticiaWrap" class="card mb-4 d-none">
+        <div class="card-body">
+          <h3 class="h5" id="tituloFormNoticia">Nueva noticia</h3>
+          <form id="formNoticia">
+            <input type="hidden" id="noticiaId">
+            <div class="form-group"><label for="noticiaTitulo">Título</label>
+              <input type="text" id="noticiaTitulo" class="form-control" required></div>
+            <div class="form-group"><label for="noticiaCategoria">Categoría</label>
+              <input type="text" id="noticiaCategoria" class="form-control" placeholder="General"></div>
+            <div class="form-group"><label for="noticiaContenido">Contenido</label>
+              <textarea id="noticiaContenido" class="form-control" rows="3" required></textarea></div>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <button type="button" id="cancelarNoticia" class="btn btn-secondary">Cancelar</button>
+          </form>
+        </div>
+      </div>
+      <div id="listaNoticias" class="row"></div>
+    </section>
+
+    <!-- EVENTOS: GET /api/eventos es público en el backend, pero se usa apiFetch igualmente. -->
+    <section>
+      <h2>Eventos</h2>
+      <div id="formEventoWrap" class="card mb-4 d-none">
+        <div class="card-body">
+          <h3 class="h5" id="tituloFormEvento">Nuevo evento</h3>
+          <form id="formEvento">
+            <input type="hidden" id="eventoId">
+            <div class="form-group"><label for="eventoTitulo">Título</label>
+              <input type="text" id="eventoTitulo" class="form-control" required></div>
+            <div class="form-group"><label for="eventoFecha">Fecha programada</label>
+              <input type="datetime-local" id="eventoFecha" class="form-control" required></div>
+            <div class="form-group"><label for="eventoDescripcion">Descripción</label>
+              <textarea id="eventoDescripcion" class="form-control" rows="3" required></textarea></div>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <button type="button" id="cancelarEvento" class="btn btn-secondary">Cancelar</button>
+          </form>
+        </div>
+      </div>
+      <div id="listaEventos" class="row"></div>
+    </section>
+  </main>
+
+  <footer class="text-center text-muted py-4"><small>Robot Punk — Academia de Robótica</small></footer>
+
+  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      if (!requireAuth()) return;
+      buildNav('avisos.html');
+      var usuario = getUsuario() || {};
+      var puedeEditar = usuario.rol === 'Administrador' || usuario.rol === 'Profesor/Docente';
+      if (puedeEditar) {
+        document.getElementById('formNoticiaWrap').classList.remove('d-none');
+        document.getElementById('formEventoWrap').classList.remove('d-none');
+      }
+      var errorBox = document.getElementById('errorBox');
+      function mostrarError(msg) { errorBox.textContent = msg; errorBox.classList.remove('d-none'); }
+
+      function botones(item, tipo) {
+        if (!puedeEditar) return '';
+        return '<div class="mt-2">' +
+          '<button type="button" class="btn btn-sm btn-outline-primary mr-2" data-editar="' + tipo + '" data-id="' + item + '">Editar</button>' +
+          '<button type="button" class="btn btn-sm btn-outline-danger" data-eliminar="' + tipo + '" data-id="' + item + '">Eliminar</button></div>';
+      }
+
+      async function cargarNoticias() {
+        var lista = await apiFetch('/api/noticias');
+        var cont = document.getElementById('listaNoticias');
+        if (!lista.length) { cont.innerHTML = '<p class="col-12 text-muted">No hay noticias por ahora.</p>'; return; }
+        cont.innerHTML = lista.map(function (n) {
+          return '<article class="col-md-6 mb-3"><div class="card card-project h-100"><div class="card-body">' +
+            '<span class="badge badge-info">' + escapeHtml(n.categoria || 'General') + '</span>' +
+            '<h3 class="h5 mt-2">' + escapeHtml(n.titulo) + '</h3>' +
+            '<p class="text-muted small">' + escapeHtml(formatearFecha(n.fecha_publicacion)) + '</p>' +
+            '<p>' + escapeHtml(n.contenido) + '</p>' + botones(n.id_noticia, 'noticia') +
+            '</div></div></article>';
+        }).join('');
+      }
+
+      async function cargarEventos() {
+        var lista = await apiFetch('/api/eventos');
+        var cont = document.getElementById('listaEventos');
+        if (!lista.length) { cont.innerHTML = '<p class="col-12 text-muted">No hay eventos programados.</p>'; return; }
+        cont.innerHTML = lista.map(function (e) {
+          return '<article class="col-md-6 mb-3"><div class="card card-project h-100"><div class="card-body">' +
+            '<h3 class="h5">' + escapeHtml(e.titulo) + '</h3>' +
+            '<p class="text-muted small">' + escapeHtml(formatearFecha(e.fecha_programada)) + '</p>' +
+            '<p>' + escapeHtml(e.descripcion) + '</p>' + botones(e.id_evento, 'evento') +
+            '</div></div></article>';
+        }).join('');
+      }
+
+      async function cargarTodo() {
+        try { await Promise.all([cargarNoticias(), cargarEventos()]); }
+        catch (err) { mostrarError('No se pudieron cargar los avisos: ' + err.message); }
+      }
+
+      document.getElementById('formNoticia').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var id = document.getElementById('noticiaId').value;
+        var body = {
+          titulo: document.getElementById('noticiaTitulo').value.trim(),
+          contenido: document.getElementById('noticiaContenido').value.trim(),
+          categoria: document.getElementById('noticiaCategoria').value.trim() || 'General'
+        };
+        try {
+          if (id) await apiFetch('/api/noticias/' + id, { method: 'PUT', body: body });
+          else await apiFetch('/api/noticias', { method: 'POST', body: body });
+          e.target.reset(); document.getElementById('noticiaId').value = '';
+          document.getElementById('tituloFormNoticia').textContent = 'Nueva noticia';
+          await cargarNoticias();
+        } catch (err) { mostrarError('No se pudo guardar la noticia: ' + err.message); }
+      });
+      document.getElementById('cancelarNoticia').addEventListener('click', function () {
+        document.getElementById('formNoticia').reset();
+        document.getElementById('noticiaId').value = '';
+        document.getElementById('tituloFormNoticia').textContent = 'Nueva noticia';
+      });
+
+      document.getElementById('formEvento').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var id = document.getElementById('eventoId').value;
+        var body = {
+          titulo: document.getElementById('eventoTitulo').value.trim(),
+          descripcion: document.getElementById('eventoDescripcion').value.trim(),
+          fecha_programada: document.getElementById('eventoFecha').value
+        };
+        try {
+          if (id) await apiFetch('/api/eventos/' + id, { method: 'PUT', body: body });
+          else await apiFetch('/api/eventos', { method: 'POST', body: body });
+          e.target.reset(); document.getElementById('eventoId').value = '';
+          document.getElementById('tituloFormEvento').textContent = 'Nuevo evento';
+          await cargarEventos();
+        } catch (err) { mostrarError('No se pudo guardar el evento: ' + err.message); }
+      });
+      document.getElementById('cancelarEvento').addEventListener('click', function () {
+        document.getElementById('formEvento').reset();
+        document.getElementById('eventoId').value = '';
+        document.getElementById('tituloFormEvento').textContent = 'Nuevo evento';
+      });
+
+      document.addEventListener('click', async function (e) {
+        var btnEditar = e.target.closest('[data-editar]');
+        var btnEliminar = e.target.closest('[data-eliminar]');
+        if (btnEditar) {
+          var tipo = btnEditar.getAttribute('data-editar');
+          var id = btnEditar.getAttribute('data-id');
+          var card = btnEditar.closest('.card-body');
+          if (tipo === 'noticia') {
+            document.getElementById('noticiaId').value = id;
+            document.getElementById('noticiaTitulo').value = card.querySelector('h3').textContent;
+            document.getElementById('noticiaCategoria').value = card.querySelector('.badge').textContent;
+            document.getElementById('noticiaContenido').value = card.querySelectorAll('p')[1].textContent;
+            document.getElementById('tituloFormNoticia').textContent = 'Editar noticia';
+            document.getElementById('formNoticiaWrap').scrollIntoView({ behavior: 'smooth' });
+          } else {
+            document.getElementById('eventoId').value = id;
+            document.getElementById('eventoTitulo').value = card.querySelector('h3').textContent;
+            document.getElementById('eventoDescripcion').value = card.querySelectorAll('p')[1].textContent;
+            document.getElementById('tituloFormEvento').textContent = 'Editar evento';
+            document.getElementById('formEventoWrap').scrollIntoView({ behavior: 'smooth' });
+          }
+        }
+        if (btnEliminar) {
+          var tipoDel = btnEliminar.getAttribute('data-eliminar');
+          var idDel = btnEliminar.getAttribute('data-id');
+          if (!confirm('¿Eliminar este ' + (tipoDel === 'noticia' ? 'noticia' : 'evento') + '?')) return;
+          try {
+            await apiFetch('/api/' + (tipoDel === 'noticia' ? 'noticias/' : 'eventos/') + idDel, { method: 'DELETE' });
+            await cargarTodo();
+          } catch (err) { mostrarError('No se pudo eliminar: ' + err.message); }
+        }
+      });
+
+      cargarTodo();
+    })();
+  </script>
+</body>
+</html>

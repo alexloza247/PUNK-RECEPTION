@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Robot Punk — Reportes</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <nav id="mainNav"></nav>
+  <header class="masthead">
+    <div class="container"><div class="site-heading">
+      <h1>Reportes</h1><span class="subheading">Desempeño y conducta — <span id="reportStudentName">Alumno</span></span>
+    </div></div>
+  </header>
+
+  <main class="container pb-5">
+    <div id="errorBox" class="alert alert-danger d-none" role="alert"></div>
+
+    <div id="formReporteWrap" class="card mb-4 d-none">
+      <div class="card-body">
+        <h2 class="h5" id="tituloFormReporte">Nuevo reporte</h2>
+        <form id="formReporte">
+          <input type="hidden" id="reporteId">
+          <div class="form-row">
+            <div class="form-group col-md-6"><label for="reporteAlumno">Alumno</label>
+              <select id="reporteAlumno" class="form-control" required></select></div>
+            <div class="form-group col-md-6"><label for="reporteGrupo">Grupo</label>
+              <select id="reporteGrupo" class="form-control" required></select></div>
+          </div>
+          <div class="form-group" id="wrapProfesor"><label for="reporteProfesor">Profesor</label>
+            <select id="reporteProfesor" class="form-control"></select></div>
+          <div class="form-group"><label for="reporteDesempeno">Desempeño</label>
+            <textarea id="reporteDesempeno" class="form-control" rows="3" required></textarea></div>
+          <div class="form-group"><label for="reporteConducta">Conducta</label>
+            <textarea id="reporteConducta" class="form-control" rows="3" required></textarea></div>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" id="cancelarReporte" class="btn btn-secondary">Cancelar</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="form-group d-none" id="wrapFiltroAlumno">
+      <label for="filtroAlumno">Ver reportes de</label>
+      <select id="filtroAlumno" class="form-control" style="max-width:320px"></select>
+    </div>
+
+    <div id="listaReportes" class="row"></div>
+  </main>
+
+  <footer class="text-center text-muted py-4"><small>Robot Punk — Academia de Robótica</small></footer>
+
+  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      if (!requireAuth()) return;
+      buildNav('reportes.html');
+      var usuario = getUsuario() || {};
+      var esTutor = usuario.rol === 'Padre/Tutor';
+      var esAdmin = usuario.rol === 'Administrador';
+      var puedeEditar = usuario.rol === 'Profesor/Docente' || esAdmin;
+      var errorBox = document.getElementById('errorBox');
+      function mostrarError(msg) { errorBox.textContent = msg; errorBox.classList.remove('d-none'); }
+      var filtroAlumnoId = '';
+
+      function idAlumnoFiltro() {
+        if (esTutor) {
+          var activo = getAlumnoActivo();
+          return activo ? activo.id_alumno : '';
+        }
+        return filtroAlumnoId;
+      }
+
+      function llenarSelect(select, items, etiqueta) {
+        select.innerHTML = items.map(function (it) {
+          return '<option value="' + it.value + '">' + escapeHtml(it.label) + '</option>';
+        }).join('') || '<option value="">' + escapeHtml(etiqueta) + '</option>';
+      }
+
+      async function cargarCatalogos() {
+        try {
+          var alumnos = await apiFetch('/api/alumnos');
+          var grupos = await apiFetch('/api/grupos');
+          var profesores = await apiFetch('/api/profesores');
+          llenarSelect(document.getElementById('reporteAlumno'),
+            alumnos.map(function (a) { return { value: a.id_alumno, label: a.nombre + ' ' + a.apellidos }; }),
+            'Sin alumnos registrados');
+          llenarSelect(document.getElementById('reporteGrupo'),
+            grupos.map(function (g) { return { value: g.id_grupo, label: g.nombre + (g.horario ? ' — ' + g.horario : '') }; }),            'Sin grupos registrados');
+          llenarSelect(document.getElementById('reporteProfesor'),
+            profesores.map(function (p) { return { value: p.id_profesor, label: p.nombre + ' ' + p.apellidos }; }),
+            'Sin profesores registrados');
+          if (!esTutor) {
+            var filtro = document.getElementById('filtroAlumno');
+            filtro.innerHTML = '<option value="">Todos los alumnos</option>' +
+              alumnos.map(function (a) {
+                return '<option value="' + a.id_alumno + '">' + escapeHtml(a.nombre + ' ' + a.apellidos) + '</option>';
+              }).join('');
+            document.getElementById('wrapFiltroAlumno').classList.remove('d-none');
+            filtro.addEventListener('change', function () { filtroAlumnoId = filtro.value; cargarReportes(); });
+          }
+        } catch (err) { mostrarError('No se pudieron cargar los catálogos: ' + err.message); }
+      }
+
+      async function cargarReportes() {
+        var idAlumno = idAlumnoFiltro();
+        var path = '/api/reportes' + (idAlumno ? '?id_alumno=' + encodeURIComponent(idAlumno) : '');
+        try {
+          var lista = await apiFetch(path);
+          var cont = document.getElementById('listaReportes');
+          if (!lista.length) {
+            cont.innerHTML = '<p class="col-12 text-muted">No hay reportes para este alumno.</p>';
+            return;
+          }
+          cont.innerHTML = lista.map(function (r) {
+            var profe = [r.profesor_nombre, r.profesor_apellidos].filter(Boolean).join(' ');
+            return '<article class="col-md-6 mb-3"><div class="card card-project h-100"><div class="card-body">' +
+              '<p class="text-muted small mb-1">' + escapeHtml(formatearFecha(r.fecha)) +
+              (profe ? ' · ' + escapeHtml(profe) : '') + '</p>' +
+              '<h3 class="h5">Desempeño</h3><p>' + escapeHtml(r.desempeno) + '</p>' +
+              '<h3 class="h5">Conducta</h3><p>' + escapeHtml(r.conducta) + '</p>' +
+              (puedeEditar
+                ? '<button type="button" class="btn btn-sm btn-outline-primary mr-2" data-editar="' + r.id_reporte + '">Editar</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline-danger" data-eliminar="' + r.id_reporte + '">Eliminar</button>'
+                : '') +
+              '</div></div></article>';
+          }).join('');
+        } catch (err) { mostrarError('No se pudieron cargar los reportes: ' + err.message); }
+      }
+
+      if (puedeEditar) {
+        document.getElementById('formReporteWrap').classList.remove('d-none');
+        if (!esAdmin) document.getElementById('wrapProfesor').classList.add('d-none');
+        cargarCatalogos();
+      }
+
+      document.getElementById('formReporte').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var id = document.getElementById('reporteId').value;
+        var desempeno = document.getElementById('reporteDesempeno').value.trim();
+        var conducta = document.getElementById('reporteConducta').value.trim();
+        try {
+          if (id) {
+            await apiFetch('/api/reportes/' + id, { method: 'PUT', body: { desempeno: desempeno, conducta: conducta } });
+          } else {
+            var body = {
+              desempeno: desempeno,
+              conducta: conducta,
+              id_alumno: document.getElementById('reporteAlumno').value,
+              id_grupo: document.getElementById('reporteGrupo').value
+            };
+            if (esAdmin) body.id_profesor = document.getElementById('reporteProfesor').value;
+            await apiFetch('/api/reportes', { method: 'POST', body: body });
+          }
+          e.target.reset(); document.getElementById('reporteId').value = '';
+          document.getElementById('tituloFormReporte').textContent = 'Nuevo reporte';
+          await cargarReportes();
+        } catch (err) { mostrarError('No se pudo guardar el reporte: ' + err.message); }
+      });
+      document.getElementById('cancelarReporte').addEventListener('click', function () {
+        document.getElementById('formReporte').reset();
+        document.getElementById('reporteId').value = '';
+        document.getElementById('tituloFormReporte').textContent = 'Nuevo reporte';
+      });
+
+      document.addEventListener('click', async function (e) {
+        var btnEditar = e.target.closest('[data-editar]');
+        var btnEliminar = e.target.closest('[data-eliminar]');
+        if (btnEditar) {
+          var card = btnEditar.closest('.card-body');
+          document.getElementById('reporteId').value = btnEditar.getAttribute('data-editar');
+          document.getElementById('reporteDesempeno').value = card.querySelectorAll('p')[1].textContent;
+          document.getElementById('reporteConducta').value = card.querySelectorAll('p')[2].textContent;
+          document.getElementById('tituloFormReporte').textContent = 'Editar reporte';
+          document.getElementById('formReporteWrap').scrollIntoView({ behavior: 'smooth' });
+        }
+        if (btnEliminar) {
+          if (!confirm('¿Eliminar este reporte?')) return;
+          try {
+            await apiFetch('/api/reportes/' + btnEliminar.getAttribute('data-eliminar'), { method: 'DELETE' });
+            await cargarReportes();
+          } catch (err) { mostrarError('No se pudo eliminar el reporte: ' + err.message); }
+        }
+      });
+
+      cargarReportes();
+    })();
+  </script>
+</body>
+</html>

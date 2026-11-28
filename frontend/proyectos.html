@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Robot Punk — Proyectos</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <nav id="mainNav"></nav>
+  <header class="masthead">
+    <div class="container"><div class="site-heading">
+      <h1>Proyectos</h1><span class="subheading">Galería de proyectos de robótica</span>
+    </div></div>
+  </header>
+
+  <main class="container pb-5">
+    <div id="errorBox" class="alert alert-danger d-none" role="alert"></div>
+
+    <div id="formProyectoWrap" class="card mb-4 d-none">
+      <div class="card-body">
+        <h2 class="h5" id="tituloFormProyecto">Nuevo proyecto</h2>
+        <form id="formProyecto">
+          <input type="hidden" id="proyectoId">
+          <div class="form-row">
+            <div class="form-group col-md-6"><label for="proyectoTitulo">Título</label>
+              <input type="text" id="proyectoTitulo" class="form-control" required></div>
+            <div class="form-group col-md-6"><label for="proyectoClase">Clase</label>
+              <input type="text" id="proyectoClase" class="form-control" required></div>
+          </div>
+          <div class="form-group"><label for="proyectoAlumno">Alumno</label>
+            <select id="proyectoAlumno" class="form-control" required></select></div>
+          <div class="form-group"><label for="proyectoDescripcion">Descripción</label>
+            <textarea id="proyectoDescripcion" class="form-control" rows="3" required></textarea></div>
+          <div class="form-group"><label for="proyectoImagen">Imagen (URL o ruta, p. ej. images/1.jpeg)</label>
+            <input type="text" id="proyectoImagen" class="form-control" placeholder="images/1.jpeg"></div>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" id="cancelarProyecto" class="btn btn-secondary">Cancelar</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="form-group d-none" id="wrapFiltroAlumno">
+      <label for="filtroAlumno">Ver proyectos de</label>
+      <select id="filtroAlumno" class="form-control" style="max-width:320px"></select>
+    </div>
+
+    <div id="listaProyectos" class="row"></div>
+  </main>
+
+  <footer class="text-center text-muted py-4"><small>Robot Punk — Academia de Robótica</small></footer>
+
+  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      if (!requireAuth()) return;
+      buildNav('proyectos.html');
+      var usuario = getUsuario() || {};
+      var esTutor = usuario.rol === 'Padre/Tutor';
+      var puedeEditar = usuario.rol === 'Profesor/Docente' || usuario.rol === 'Administrador';
+      var errorBox = document.getElementById('errorBox');
+      function mostrarError(msg) { errorBox.textContent = msg; errorBox.classList.remove('d-none'); }
+      var filtroAlumnoId = '';
+
+      function idAlumnoFiltro() {
+        if (esTutor) {
+          var activo = getAlumnoActivo();
+          return activo ? activo.id_alumno : '';
+        }
+        return filtroAlumnoId;
+      }
+
+      function imagenProyecto(p) {
+        var src = (p.archivo_multimedia || '').trim();
+        if (!src) return 'images/1.jpeg';
+        return src;
+      }
+
+      async function cargarProyectos() {
+        var idAlumno = idAlumnoFiltro();
+        var path = '/api/proyectos' + (idAlumno ? '?id_alumno=' + encodeURIComponent(idAlumno) : '');
+        try {
+          var lista = await apiFetch(path);
+          var cont = document.getElementById('listaProyectos');
+          if (!lista.length) {
+            cont.innerHTML = '<p class="col-12 text-muted">No hay proyectos para este alumno.</p>';
+            return;
+          }
+          cont.innerHTML = lista.map(function (p) {
+            return '<article class="col-md-4 mb-4"><div class="card card-project h-100">' +
+              '<img src="' + escapeHtml(imagenProyecto(p)) + '" class="card-img-top" alt="' + escapeHtml(p.titulo) + '">' +
+              '<div class="card-body">' +
+              '<span class="badge badge-info">' + escapeHtml(p.clase || '') + '</span>' +
+              '<h3 class="h5 mt-2">' + escapeHtml(p.titulo) + '</h3>' +
+              '<p class="text-muted small">' + escapeHtml(formatearFecha(p.fecha)) + '</p>' +
+              '<p>' + escapeHtml(p.descripcion) + '</p>' +
+              (puedeEditar
+                ? '<button type="button" class="btn btn-sm btn-outline-primary mr-2" data-editar="' + p.id_proyecto + '">Editar</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline-danger" data-eliminar="' + p.id_proyecto + '">Eliminar</button>'
+                : '') +
+              '</div></div></article>';
+          }).join('');
+        } catch (err) { mostrarError('No se pudieron cargar los proyectos: ' + err.message); }
+      }
+
+      async function cargarCatalogos() {
+        try {
+          var alumnos = await apiFetch('/api/alumnos');
+          document.getElementById('proyectoAlumno').innerHTML = alumnos.map(function (a) {
+            return '<option value="' + a.id_alumno + '">' + escapeHtml(a.nombre + ' ' + a.apellidos) + '</option>';
+          }).join('') || '<option value="">Sin alumnos registrados</option>';
+          if (!esTutor) {
+            var filtro = document.getElementById('filtroAlumno');
+            filtro.innerHTML = '<option value="">Todos los alumnos</option>' +
+              alumnos.map(function (a) {
+                return '<option value="' + a.id_alumno + '">' + escapeHtml(a.nombre + ' ' + a.apellidos) + '</option>';
+              }).join('');
+            document.getElementById('wrapFiltroAlumno').classList.remove('d-none');
+            filtro.addEventListener('change', function () { filtroAlumnoId = filtro.value; cargarProyectos(); });
+          }
+        } catch (err) { mostrarError('No se pudieron cargar los alumnos: ' + err.message); }
+      }
+
+      if (puedeEditar) {
+        document.getElementById('formProyectoWrap').classList.remove('d-none');
+        cargarCatalogos();
+      }
+
+      document.getElementById('formProyecto').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var id = document.getElementById('proyectoId').value;
+        var body = {
+          titulo: document.getElementById('proyectoTitulo').value.trim(),
+          clase: document.getElementById('proyectoClase').value.trim(),
+          descripcion: document.getElementById('proyectoDescripcion').value.trim(),
+          archivo_multimedia: document.getElementById('proyectoImagen').value.trim() || 'images/1.jpeg'
+        };
+        try {
+          if (id) {
+            await apiFetch('/api/proyectos/' + id, { method: 'PUT', body: body });
+          } else {
+            body.id_alumno = document.getElementById('proyectoAlumno').value;
+            await apiFetch('/api/proyectos', { method: 'POST', body: body });
+          }
+          e.target.reset(); document.getElementById('proyectoId').value = '';
+          document.getElementById('tituloFormProyecto').textContent = 'Nuevo proyecto';
+          await cargarProyectos();
+        } catch (err) { mostrarError('No se pudo guardar el proyecto: ' + err.message); }
+      });
+      document.getElementById('cancelarProyecto').addEventListener('click', function () {
+        document.getElementById('formProyecto').reset();
+        document.getElementById('proyectoId').value = '';
+        document.getElementById('tituloFormProyecto').textContent = 'Nuevo proyecto';
+      });
+
+      document.addEventListener('click', async function (e) {
+        var btnEditar = e.target.closest('[data-editar]');
+        var btnEliminar = e.target.closest('[data-eliminar]');
+        if (btnEditar) {
+          var card = btnEditar.closest('.card');
+          document.getElementById('proyectoId').value = btnEditar.getAttribute('data-editar');
+          document.getElementById('proyectoTitulo').value = card.querySelector('h3').textContent;
+          document.getElementById('proyectoClase').value = card.querySelector('.badge').textContent;
+          document.getElementById('proyectoDescripcion').value = card.querySelectorAll('.card-body p')[1].textContent;
+          document.getElementById('proyectoImagen').value = card.querySelector('img').getAttribute('src');
+          document.getElementById('tituloFormProyecto').textContent = 'Editar proyecto';
+          document.getElementById('formProyectoWrap').scrollIntoView({ behavior: 'smooth' });
+        }
+        if (btnEliminar) {
+          if (!confirm('¿Eliminar este proyecto?')) return;
+          try {
+            await apiFetch('/api/proyectos/' + btnEliminar.getAttribute('data-eliminar'), { method: 'DELETE' });
+            await cargarProyectos();
+          } catch (err) { mostrarError('No se pudo eliminar el proyecto: ' + err.message); }
+        }
+      });
+
+      cargarProyectos();
+    })();
+  </script>
+</body>
+</html>

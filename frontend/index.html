@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Robot Punk — Iniciar sesión</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="bg-dark text-white">
+  <nav id="mainNav" class="navbar navbar-expand-lg navbar-dark">
+    <div class="container">
+      <a class="navbar-brand" href="index.html">
+        <img src="images/punk.png" alt="Robot Punk" class="logo-rp mr-2">Robot Punk</a>
+    </div>
+  </nav>
+
+  <header class="masthead">
+    <div class="container">
+      <div class="site-heading">
+        <img src="images/punk.png" alt="Robot Punk" style="width:110px;height:110px;object-fit:cover;border-radius:50%">
+        <h1>Robot Punk</h1>
+        <span class="subheading">Academia de Robótica — Portal de recepción</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container pb-5">
+    <div class="row justify-content-center">
+      <div class="col-md-6">
+        <div class="card text-dark shadow">
+          <div class="card-body">
+            <h2 class="h4 text-center mb-4">Iniciar sesión</h2>
+            <div id="errorLogin" class="alert alert-danger d-none" role="alert"></div>
+            <form id="loginForm" novalidate>
+              <div class="form-group">
+                <label for="rol">Rol</label>
+                <select id="rol" class="form-control" required>
+                  <option value="Padre/Tutor">Padre/Tutor</option>
+                  <option value="Profesor/Docente">Profesor/Docente</option>
+                  <option value="Administrador">Administrador</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="correo">Correo electrónico</label>
+                <input type="email" id="correo" class="form-control" placeholder="tu@correo.com" required autocomplete="username">
+              </div>
+              <div class="form-group">
+                <label for="contrasena">Contraseña</label>
+                <input type="password" id="contrasena" class="form-control" placeholder="Contraseña" required autocomplete="current-password">
+              </div>
+              <div class="form-group">
+                <label for="apiUrl">URL de la API</label>
+                <input type="url" id="apiUrl" class="form-control" placeholder="http://localhost:3000">
+                <small class="form-text text-muted">Se guarda en tu navegador y se puede cambiar cuando quieras.</small>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+            </form>
+
+            <hr>
+            <p class="text-center text-muted mb-2"><small>Acceso rápido (cuentas demo)</small></p>
+            <div class="d-flex flex-column flex-sm-row justify-content-center">
+              <button type="button" class="btn btn-outline-secondary btn-sm m-1" data-demo="tutor">Tutor demo</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm m-1" data-demo="admin">Administrador demo</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm m-1" data-demo="profesor">Profesor demo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="text-center text-muted py-4"><small>Robot Punk — Academia de Robótica</small></footer>
+
+  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      // Si ya hay sesión activa, ir directo al portal.
+      if (getToken()) { window.location.href = 'avisos.html'; return; }
+
+      var DEMO = {
+        tutor: { rol: 'Padre/Tutor', correo: 'carlos.mendoza@email.com', contrasena: '1234' },
+        admin: { rol: 'Administrador', correo: 'admin.ana@robotpunk.com', contrasena: '1234' },
+        profesor: { rol: 'Profesor/Docente', correo: 'jorge.gomez@robotpunk.com', contrasena: '1234' }
+      };
+
+      var inputApi = document.getElementById('apiUrl');
+      inputApi.value = getApiUrl();
+      inputApi.addEventListener('change', function () { setApiUrl(inputApi.value); });
+
+      document.querySelectorAll('[data-demo]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var demo = DEMO[btn.getAttribute('data-demo')];
+          document.getElementById('rol').value = demo.rol;
+          document.getElementById('correo').value = demo.correo;
+          document.getElementById('contrasena').value = demo.contrasena;
+          document.getElementById('loginForm').dispatchEvent(new Event('submit', { cancelable: true }));
+        });
+      });
+
+      document.getElementById('loginForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var errorBox = document.getElementById('errorLogin');
+        errorBox.classList.add('d-none');
+        setApiUrl(inputApi.value);
+        var rol = document.getElementById('rol').value;
+        var correo = document.getElementById('correo').value.trim();
+        var contrasena = document.getElementById('contrasena').value;
+        if (!correo || !contrasena) {
+          errorBox.textContent = 'Escribe tu correo y tu contraseña.';
+          errorBox.classList.remove('d-none');
+          return;
+        }
+        try {
+          var data = await apiFetch('/api/auth/login', {
+            method: 'POST',
+            body: { rol: rol, email: correo, password: contrasena },
+            skipAuthRedirect: true
+          });
+          localStorage.setItem('punk_token', data.token);
+          localStorage.setItem('punk_usuario', JSON.stringify(data.usuario));
+          localStorage.setItem('punk_alumnos', JSON.stringify(data.alumnos || []));
+          if (data.alumnos && data.alumnos.length) setAlumnoActivo(data.alumnos[0]);
+          else localStorage.removeItem('punk_alumno_activo');
+          window.location.href = 'avisos.html';
+        } catch (err) {
+          if (err.status === 403 || (err.message && err.message.indexOf('sin_alumnos') !== -1)) {
+            errorBox.textContent = 'Esta cuenta de tutor no tiene alumnos asociados. ' +
+              'Pide al administrador que registre a tu hijo/a en el sistema.';
+          } else if (err.status === 401) {
+            errorBox.textContent = 'Correo o contraseña incorrectos. Revisa tus datos e inténtalo de nuevo.';
+          } else {
+            errorBox.textContent = 'No se pudo iniciar sesión: ' + err.message +
+              '. Verifica la URL de la API y que el servidor esté en línea.';
+          }
+          errorBox.classList.remove('d-none');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

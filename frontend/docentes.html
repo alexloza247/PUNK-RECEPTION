@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Robot Punk — Docentes</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <nav id="mainNav"></nav>
+  <header class="masthead">
+    <div class="container"><div class="site-heading">
+      <h1>Docentes</h1><span class="subheading">Directorio de profesores de la academia</span>
+    </div></div>
+  </header>
+
+  <main class="container pb-5">
+    <div id="errorBox" class="alert alert-danger d-none" role="alert"></div>
+
+    <div id="formDocenteWrap" class="card mb-4 d-none">
+      <div class="card-body">
+        <h2 class="h5" id="tituloFormDocente">Nuevo docente</h2>
+        <form id="formDocente">
+          <input type="hidden" id="docenteId">
+          <div class="form-row">
+            <div class="form-group col-md-6"><label for="docenteNombre">Nombre</label>
+              <input type="text" id="docenteNombre" class="form-control" required></div>
+            <div class="form-group col-md-6"><label for="docenteApellidos">Apellidos</label>
+              <input type="text" id="docenteApellidos" class="form-control" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-6"><label for="docenteCorreo">Correo</label>
+              <input type="email" id="docenteCorreo" class="form-control" required></div>
+            <div class="form-group col-md-6"><label for="docenteContrasena">Contraseña</label>
+              <input type="text" id="docenteContrasena" class="form-control" value="1234">
+              <small class="form-text text-muted">Contraseña inicial demo: 1234. Al editar, déjala vacía para no cambiarla.</small></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-6"><label for="docenteTelefono">Teléfono</label>
+              <input type="tel" id="docenteTelefono" class="form-control"></div>
+            <div class="form-group col-md-6"><label for="docenteHorario">Horario de atención</label>
+              <input type="text" id="docenteHorario" class="form-control" placeholder="Lun–Vie 16:00–18:00"></div>
+          </div>
+          <div class="form-group"><label for="docenteFoto">Fotografía (URL o ruta)</label>
+            <input type="text" id="docenteFoto" class="form-control" placeholder="images/mini1.png"></div>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" id="cancelarDocente" class="btn btn-secondary">Cancelar</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="listaDocentes" class="row"></div>
+  </main>
+
+  <footer class="text-center text-muted py-4"><small>Robot Punk — Academia de Robótica</small></footer>
+
+  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      if (!requireAuth()) return;
+      buildNav('docentes.html');
+      var usuario = getUsuario() || {};
+      var esAdmin = usuario.rol === 'Administrador';
+      var errorBox = document.getElementById('errorBox');
+      function mostrarError(msg) { errorBox.textContent = msg; errorBox.classList.remove('d-none'); }
+
+      async function cargarDocentes() {
+        try {
+          var lista = await apiFetch('/api/profesores');
+          var cont = document.getElementById('listaDocentes');
+          if (!lista.length) {
+            cont.innerHTML = '<p class="col-12 text-muted">No hay docentes registrados.</p>';
+            return;
+          }
+          cont.innerHTML = lista.map(function (p) {
+            var foto = (p.fotografia || '').trim() || 'images/punk.png';
+            return '<article class="col-md-4 mb-4"><div class="card card-project h-100"><div class="card-body text-center">' +
+              '<img src="' + escapeHtml(foto) + '" class="teacher-avatar mb-3" alt="' + escapeHtml(p.nombre + ' ' + p.apellidos) + '">' +
+              '<h3 class="h5">' + escapeHtml(p.nombre + ' ' + p.apellidos) + '</h3>' +
+              '<p class="mb-1"><a href="mailto:' + escapeHtml(p.correo) + '">' + escapeHtml(p.correo) + '</a></p>' +
+              '<p class="mb-1 text-muted">' + escapeHtml(p.telefono || 'Sin teléfono') + '</p>' +
+              '<p class="text-muted small">Atención: ' + escapeHtml(p.horario_atencion || 'No especificado') + '</p>' +
+              (esAdmin
+                ? '<button type="button" class="btn btn-sm btn-outline-primary mr-2" data-editar="' + p.id_profesor + '">Editar</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline-danger" data-eliminar="' + p.id_profesor + '">Eliminar</button>'
+                : '') +
+              '</div></div></article>';
+          }).join('');
+        } catch (err) { mostrarError('No se pudieron cargar los docentes: ' + err.message); }
+      }
+
+      if (esAdmin) document.getElementById('formDocenteWrap').classList.remove('d-none');
+
+      document.getElementById('formDocente').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var id = document.getElementById('docenteId').value;
+        var body = {
+          nombre: document.getElementById('docenteNombre').value.trim(),
+          apellidos: document.getElementById('docenteApellidos').value.trim(),
+          correo: document.getElementById('docenteCorreo').value.trim(),
+          telefono: document.getElementById('docenteTelefono').value.trim(),
+          horario_atencion: document.getElementById('docenteHorario').value.trim(),
+          fotografia: document.getElementById('docenteFoto').value.trim()
+        };
+        var contrasena = document.getElementById('docenteContrasena').value;
+        if (!id || contrasena) body.contrasena = contrasena || '1234';
+        try {
+          if (id) await apiFetch('/api/profesores/' + id, { method: 'PUT', body: body });
+          else await apiFetch('/api/profesores', { method: 'POST', body: body });
+          e.target.reset();
+          document.getElementById('docenteContrasena').value = '1234';
+          document.getElementById('docenteId').value = '';
+          document.getElementById('tituloFormDocente').textContent = 'Nuevo docente';
+          await cargarDocentes();
+        } catch (err) { mostrarError('No se pudo guardar el docente: ' + err.message); }
+      });
+      document.getElementById('cancelarDocente').addEventListener('click', function () {
+        document.getElementById('formDocente').reset();
+        document.getElementById('docenteContrasena').value = '1234';
+        document.getElementById('docenteId').value = '';
+        document.getElementById('tituloFormDocente').textContent = 'Nuevo docente';
+      });
+
+      document.addEventListener('click', async function (e) {
+        var btnEditar = e.target.closest('[data-editar]');
+        var btnEliminar = e.target.closest('[data-eliminar]');
+        if (btnEditar) {
+          var card = btnEditar.closest('.card-body');
+          document.getElementById('docenteId').value = btnEditar.getAttribute('data-editar');
+          var nombreCompleto = card.querySelector('h3').textContent.trim().split(' ');
+          document.getElementById('docenteNombre').value = nombreCompleto[0] || '';
+          document.getElementById('docenteApellidos').value = nombreCompleto.slice(1).join(' ');
+          document.getElementById('docenteCorreo').value = card.querySelector('a[href^="mailto:"]').textContent.trim();
+          document.getElementById('docenteTelefono').value = card.querySelectorAll('p')[1].textContent.trim();
+          document.getElementById('docenteHorario').value = card.querySelectorAll('p')[2].textContent.replace('Atención: ', '').trim();
+          document.getElementById('docenteFoto').value = card.querySelector('img').getAttribute('src');
+          document.getElementById('docenteContrasena').value = '';
+          document.getElementById('tituloFormDocente').textContent = 'Editar docente';
+          document.getElementById('formDocenteWrap').scrollIntoView({ behavior: 'smooth' });
+        }
+        if (btnEliminar) {
+          if (!confirm('¿Eliminar este docente?')) return;
+          try {
+            await apiFetch('/api/profesores/' + btnEliminar.getAttribute('data-eliminar'), { method: 'DELETE' });
+            await cargarDocentes();
+          } catch (err) { mostrarError('No se pudo eliminar el docente: ' + err.message); }
+        }
+      });
+
+      cargarDocentes();
+    })();
+  </script>
+</body>
+</html>
